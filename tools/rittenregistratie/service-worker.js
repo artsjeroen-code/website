@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rittenregistratie-shell-v20';
+const CACHE_NAME = 'rittenregistratie-shell-v21';
 const APP_SHELL = [
   './',
   './index.html',
@@ -16,6 +16,7 @@ const APP_SHELL = [
   './date-picker.css',
   './date-picker.js',
   './registration-policy.js',
+  './employer-export.js?v20',
   './manifest.webmanifest',
   './icons/icon-192.svg',
   './icons/icon-512.svg',

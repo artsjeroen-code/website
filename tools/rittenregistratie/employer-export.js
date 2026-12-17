@@ -107,176 +107,226 @@
     return { business, privateKm, endOdometer, businessRides };
   }
 
-  function sheetXml(vehicle, allVehicleRides, year, month) {
-    const monthRides = allVehicleRides
-      .filter((ride) => String(ride.date).startsWith(`${year}-${month}-`))
-      .sort((a, b) => String(a.date).localeCompare(String(b.date)) || Number(a.id || 0) - Number(b.id || 0));
+  // The employer's 2026-12 workbook has rows 9–1500 and a separate annual
+  // total sheet. Recreate its layout without uploading the supplied workbook
+  // (which contains Office metadata) or adding a browser dependency.
+  const LAST_TEMPLATE_ROW = 1500;
+  const XML_NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+
+  function formulaCell(row, col, formula, cached, style = 0) {
+    return '<c r="' + colName(col) + row + '" s="' + style + '"><f>' +
+      xmlEscape(formula) + '</f><v>' + cached + '</v></c>';
+  }
+
+  function excelDate(value) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
+    if (!match) return '';
+    const ms = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    return (ms - Date.UTC(1899, 11, 30)) / 86400000;
+  }
+
+  function excelTime(value) {
+    const match = /^(\d{1,2}):([0-5]\d)(?::[0-5]\d)?$/.exec(String(value || ''));
+    if (!match || Number(match[1]) > 23) return '';
+    return (Number(match[1]) * 60 + Number(match[2])) / 1440;
+  }
+
+  function filledText(row, col, value, style) {
+    return textCell(row, col, value, style) || blankCell(row, col, style);
+  }
+
+  function filledNumber(row, col, value, style) {
+    return numberCell(row, col, value, style) || blankCell(row, col, style);
+  }
+
+  function columnsXml(widths) {
+    return '<cols>' + widths.map(([min, max, width]) =>
+      '<col min="' + min + '" max="' + max + '" width="' + width + '" customWidth="1"/>'
+    ).join('') + '</cols>';
+  }
+
+  function mergesXml(refs) {
+    return '<mergeCells count="' + refs.length + '">' + refs.map(ref =>
+      '<mergeCell ref="' + ref + '"/>').join('') + '</mergeCells>';
+  }
+
+  function worksheetXml(dimension, rows, columns, merges, zoom = 100) {
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<worksheet xmlns="' + XML_NS + '">' +
+      '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
+      '<dimension ref="' + dimension + '"/>' +
+      '<sheetViews><sheetView workbookViewId="0" zoomScale="' + zoom + '"/></sheetViews>' +
+      '<sheetFormatPr defaultRowHeight="14.5"/>' + columnsXml(columns) +
+      '<sheetData>' + rows.join('') + '</sheetData>' + mergesXml(merges) +
+      '<pageMargins left="0.25" right="0.25" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>' +
+      '<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0" paperSize="9"/>' +
+      '</worksheet>';
+  }
+
+  function monthlyData(vehicle, allVehicleRides, year, month) {
+    const monthStart = year + '-' + month + '-01';
+    const monthRides = allVehicleRides.filter(ride => String(ride.date).startsWith(year + '-' + month + '-'))
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)) ||
+        Number(a.startOdometer) - Number(b.startOdometer) || Number(a.id || 0) - Number(b.id || 0));
     const stats = monthStats(allVehicleRides, monthRides, vehicle, year, month);
-    const rows = [];
-
-    // Indeling volgt het aangeleverde werkgeversformat: gegevensblok links,
-    // maandtotalen rechts en de rittenlijst vanaf rij 8/9.
-    rows.push(rowXml(1, [textCell(1, 0, 'Rittenregistratie', 1)], 22));
-    rows.push(rowXml(2, [
-      textCell(2, 0, 'Jaartal', 2),
-      textCell(2, 2, year, 5),
-      textCell(2, 9, 'Eind kilometerstand', 3)
-    ]));
-    rows.push(rowXml(3, [numberCell(3, 9, stats.endOdometer ?? 0, 9)]));
-    rows.push(rowXml(4, [
-      textCell(4, 0, 'Merk', 2),
-      textCell(4, 2, 'Type', 2),
-      textCell(4, 5, 'Kenteken', 2)
-    ]));
-    rows.push(rowXml(5, [
-      textCell(5, 0, vehicle.make || '', 5),
-      textCell(5, 2, vehicle.model || '', 5),
-      textCell(5, 5, vehicle.plate || '', 5),
-      textCell(5, 9, 'Totaal zakelijk gereden', 3),
-      textCell(5, 11, 'Prive', 3)
-    ]));
-    rows.push(rowXml(6, [
-      textCell(6, 0, 'Personeelsnummer', 2),
-      textCell(6, 2, 'Naam', 2),
-      textCell(6, 5, 'Team manager', 2),
-      numberCell(6, 9, stats.business, 9),
-      numberCell(6, 11, stats.privateKm, 9)
-    ]));
-    rows.push(rowXml(7, [
-      blankCell(7, 0, 5),
-      blankCell(7, 2, 5),
-      blankCell(7, 5, 5)
-    ]));
-
-    rows.push(rowXml(8, [
-      textCell(8, 0, 'Datum', 4),
-      textCell(8, 1, 'Tijd dienstrit', 4),
-      textCell(8, 2, 'Begin kilometerstand', 4),
-      textCell(8, 3, 'Eind kilometerstand', 4),
-      textCell(8, 4, 'Gereden zakelijke kilometers', 4),
-      textCell(8, 5, 'Adres van vertrek', 4),
-      textCell(8, 6, 'Adres van aankomst', 4),
-      textCell(8, 7, 'Opmerking', 4)
-    ], 58));
-
-    let row = 9;
-    for (const ride of stats.businessRides) {
-      rows.push(rowXml(row, [
-        textCell(row, 0, formatDate(ride.date), 5),
-        textCell(row, 1, ride.departureTime ? String(ride.departureTime).slice(0, 5) : '', 8),
-        numberCell(row, 2, ride.startOdometer, 6),
-        numberCell(row, 3, ride.endOdometer, 6),
-        numberCell(row, 4, ride.distance, 6),
-        textCell(row, 5, ride.departureAddress || '', 5),
-        textCell(row, 6, ride.arrivalAddress || '', 5),
-        textCell(row, 7, ride.notes || '', 5)
-      ], 22));
-      row += 1;
+    // Keep the existing private-km policy: before 2027 the preceding end
+    // odometer is the baseline; from 2027 only explicitly logged private rides count.
+    const allOdometers = odometers(monthRides);
+    let start = allOdometers.length ? Math.min(...allOdometers) : 0;
+    if (monthStart < FULL_REGISTRATION_FROM && allOdometers.length) {
+      const earlier = odometers(allVehicleRides.filter(ride => String(ride.date) < monthStart));
+      const baseline = earlier.length ? Math.max(...earlier) : Number(vehicle.initialOdometer);
+      if (Number.isFinite(baseline)) start = baseline;
     }
+    const business = stats.businessRides.reduce((sum, ride) =>
+      sum + Number(ride.endOdometer) - Number(ride.startOdometer), 0);
+    return { ...stats, business, start, end: stats.endOdometer ?? 0, monthStart };
+  }
 
-    const minimumLastRow = 58;
-    while (row <= minimumLastRow) {
-      rows.push(rowXml(row, [
-        blankCell(row, 0, 5), blankCell(row, 1, 5), blankCell(row, 2, 5),
-        blankCell(row, 3, 5), blankCell(row, 4, 5), blankCell(row, 5, 5),
-        blankCell(row, 6, 5), blankCell(row, 7, 5)
-      ], 22));
-      row += 1;
+  function sheetXml(vehicle, year, stats) {
+    const last = Math.max(LAST_TEMPLATE_ROW, 8 + stats.businessRides.length);
+    const startValues = stats.businessRides.map(ride => Number(ride.startOdometer));
+    const endValues = stats.businessRides.map(ride => Number(ride.endOdometer));
+    // The visible rows contain business trips only. Use actual monthly
+    // odometers when the private rides or historical baseline are not visible.
+    const startCell = startValues.length && Math.min(...startValues) === stats.start
+      ? formulaCell(3, 9, 'MIN(C9:C' + last + ')', stats.start, 9)
+      : numberCell(3, 9, stats.start, 9);
+    const endCell = endValues.length && Math.max(...endValues) === stats.end
+      ? formulaCell(6, 9, 'MAX(D9:D' + last + ')', stats.end, 9)
+      : numberCell(6, 9, stats.end, 9);
+    const difference = stats.end - stats.start - stats.business;
+    const privateCell = stats.monthStart < FULL_REGISTRATION_FROM
+      ? (difference >= 0 && difference === stats.privateKm
+        ? formulaCell(12, 9, 'MAX(0,J6-J3-J9)', stats.privateKm, 9)
+        : numberCell(12, 9, stats.privateKm, 9))
+      : numberCell(12, 9, stats.privateKm, 9);
+    const rows = [
+      rowXml(1, [textCell(1, 0, 'Rittenregistratie ', 1), ...Array.from({length: 7}, (_, i) => blankCell(1, i + 1, 1))], 18.5),
+      rowXml(2, [textCell(2, 0, 'Jaartal', 2), blankCell(2, 1, 2), textCell(2, 9, 'Begin kilometerstand ', 3)]),
+      rowXml(3, [numberCell(3, 0, year, 5), blankCell(3, 1, 5), startCell]),
+      rowXml(4, [textCell(4, 0, 'Merk', 2), blankCell(4, 1, 2), textCell(4, 2, 'Type', 2),
+        blankCell(4, 3, 2), blankCell(4, 4, 2), textCell(4, 5, 'Kenteken ', 2), blankCell(4, 6, 2)]),
+      rowXml(5, [filledText(5, 0, vehicle.make, 5), blankCell(5, 1, 5), filledText(5, 2, vehicle.model, 5),
+        blankCell(5, 3, 5), blankCell(5, 4, 5), filledText(5, 5, vehicle.plate, 5), blankCell(5, 6, 5),
+        textCell(5, 9, 'Eind kilometerstand ', 3)]),
+      rowXml(6, [textCell(6, 0, 'Personeelsnummer', 2), blankCell(6, 1, 2), textCell(6, 2, 'Naam ', 2),
+        blankCell(6, 3, 2), blankCell(6, 4, 2), textCell(6, 5, 'Team manager ', 2), blankCell(6, 6, 2), endCell]),
+      rowXml(7, [0, 1, 2, 3, 4, 5, 6].map(col => blankCell(7, col, 5))),
+      rowXml(8, ['Datum', 'Tijd dienstrit ', 'Begin kilometerstand', 'Eind kilometerstand',
+        'Gereden zakelijke kilometers', 'Adres van vertrek', 'Adres van aankomst', 'Opmerking']
+        .map((label, col) => textCell(8, col, label, 4)).concat(textCell(8, 9, 'Totaal zakelijk gereden', 3)))
+    ];
+    for (let row = 9; row <= last; row += 1) {
+      const ride = stats.businessRides[row - 9];
+      const cells = [
+        filledNumber(row, 0, ride ? excelDate(ride.date) : '', 10),
+        filledNumber(row, 1, ride ? excelTime(ride.departureTime) : '', 11),
+        filledNumber(row, 2, ride?.startOdometer, 6),
+        filledNumber(row, 3, ride?.endOdometer, 6),
+        formulaCell(row, 4, 'IF(COUNT(C' + row + ':D' + row + ')=2,D' + row + '-C' + row + ',0)',
+          ride ? Number(ride.endOdometer) - Number(ride.startOdometer) : 0, 6),
+        filledText(row, 5, ride?.departureAddress, 5),
+        filledText(row, 6, ride?.arrivalAddress, 5),
+        filledText(row, 7, ride?.notes, 5)
+      ];
+      if (row === 9) cells.push(formulaCell(9, 9, 'SUM(E9:E' + last + ')', stats.business, 9));
+      if (row === 11) cells.push(textCell(11, 9, 'Totaal prive gereden', 3));
+      if (row === 12) cells.push(privateCell);
+      rows.push(rowXml(row, cells));
     }
+    return worksheetXml('A1:J' + last, rows,
+      [[1,1,12.54296875],[2,2,14.54296875],[3,3,20],[4,4,18.26953125],[5,5,26.453125],
+        [6,6,38.1796875],[7,8,38],[10,10,34.1796875]],
+      ['A1:H1','A2:B2','A3:B3','A4:B4','A5:B5','A6:B6','A7:B7',
+        'C4:E4','C5:E5','C6:E6','C7:E7','F4:G4','F5:G5','F6:G6','F7:G7'], 70);
+  }
 
-    const dimensionEnd = `L${Math.max(minimumLastRow, row - 1)}`;
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
-      `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
-      `<dimension ref="A1:${dimensionEnd}"/>` +
-      `<sheetViews><sheetView workbookViewId="0" showGridLines="1"><pane ySplit="8" topLeftCell="A9" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +
-      `<sheetFormatPr defaultRowHeight="15"/>` +
-      `<cols>` +
-      `<col min="1" max="1" width="24" customWidth="1"/>` +
-      `<col min="2" max="2" width="17" customWidth="1"/>` +
-      `<col min="3" max="3" width="18" customWidth="1"/>` +
-      `<col min="4" max="4" width="17" customWidth="1"/>` +
-      `<col min="5" max="5" width="18" customWidth="1"/>` +
-      `<col min="6" max="6" width="14" customWidth="1"/>` +
-      `<col min="7" max="7" width="32" customWidth="1"/>` +
-      `<col min="8" max="8" width="18" customWidth="1"/>` +
-      `<col min="9" max="9" width="4" customWidth="1"/>` +
-      `<col min="10" max="10" width="20" customWidth="1"/>` +
-      `<col min="11" max="11" width="4" customWidth="1"/>` +
-      `<col min="12" max="12" width="13" customWidth="1"/>` +
-      `</cols>` +
-      `<sheetData>${rows.join('')}</sheetData>` +
-      `<mergeCells count="18">` +
-      `<mergeCell ref="A1:H1"/>` +
-      `<mergeCell ref="A2:B2"/><mergeCell ref="C2:D2"/>` +
-      `<mergeCell ref="A4:B4"/><mergeCell ref="C4:E4"/><mergeCell ref="F4:G4"/>` +
-      `<mergeCell ref="A5:B5"/><mergeCell ref="C5:E5"/><mergeCell ref="F5:G5"/>` +
-      `<mergeCell ref="A6:B6"/><mergeCell ref="C6:E6"/><mergeCell ref="F6:G6"/>` +
-      `<mergeCell ref="A7:B7"/><mergeCell ref="C7:E7"/><mergeCell ref="F7:G7"/>` +
-      `<mergeCell ref="J2:K2"/><mergeCell ref="J3:K3"/><mergeCell ref="J5:K5"/><mergeCell ref="J6:K6"/>` +
-      `</mergeCells>` +
-      `<pageMargins left="0.25" right="0.25" top="0.5" bottom="0.5" header="0.2" footer="0.2"/>` +
-      `<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0" paperSize="9"/>` +
-      `</worksheet>`;
+  function totalsXml(monthly) {
+    const rows = [
+      rowXml(1, [textCell(1, 1, 'ZAKELIJK', 12), blankCell(1, 2, 12), blankCell(1, 3, 12),
+        textCell(1, 5, 'Privé', 12), blankCell(1, 6, 12), blankCell(1, 7, 12)], 15),
+      rowXml(2, [blankCell(2, 1, 13), textCell(2, 3, 'Totaal zakelijke KM', 17),
+        blankCell(2, 5, 13), textCell(2, 7, 'Totaal privé KM', 17)])
+    ];
+    MONTHS.forEach(([, name], i) => {
+      const row = i + 3;
+      const style = i % 2 === 0 ? 14 : 13;
+      const sheet = "'" + name + "'";
+      rows.push(rowXml(row, [textCell(row, 1, name, style), blankCell(row, 2, style),
+        formulaCell(row, 3, sheet + '!J9', monthly[i].business, style),
+        textCell(row, 5, name, style), blankCell(row, 6, style),
+        formulaCell(row, 7, sheet + '!J12', monthly[i].privateKm, style)]));
+    });
+    rows.push(rowXml(15, [1,2,3,5,6,7].map(col => blankCell(15, col, 13))));
+    rows.push(rowXml(16, [
+      textCell(16, 1, 'Totaal zakelijke KM', 15), blankCell(16, 2, 15),
+      formulaCell(16, 3, 'SUM(D3:D14)', monthly.reduce((sum, m) => sum + m.business, 0), 16),
+      textCell(16, 5, 'Totaal privé KM', 15), blankCell(16, 6, 15),
+      formulaCell(16, 7, 'SUM(H3:H14)', monthly.reduce((sum, m) => sum + m.privateKm, 0), 16)
+    ], 15));
+    return worksheetXml('B1:H16', rows, [[2,2,11],[4,4,27],[6,6,11],[8,8,27]], ['B1:D1','F1:H1']);
   }
 
   function stylesXml() {
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <fonts count="4">
-    <font><sz val="11"/><name val="Aptos Narrow"/><family val="2"/></font>
-    <font><b/><sz val="14"/><name val="Aptos Narrow"/><family val="2"/></font>
-    <font><b/><sz val="11"/><name val="Aptos Narrow"/><family val="2"/></font>
-    <font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Aptos Narrow"/><family val="2"/></font>
-  </fonts>
-  <fills count="4">
-    <fill><patternFill patternType="none"/></fill>
-    <fill><patternFill patternType="gray125"/></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFE7E6E6"/><bgColor indexed="64"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FF000000"/><bgColor indexed="64"/></patternFill></fill>
-  </fills>
-  <borders count="2">
-    <border><left/><right/><top/><bottom/><diagonal/></border>
-    <border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border>
-  </borders>
-  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellXfs count="10">
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyAlignment="1"><alignment vertical="center"/></xf>
-    <xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyAlignment="1"><alignment vertical="center"/></xf>
-    <xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyAlignment="1"><alignment vertical="center"/></xf>
-    <xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="bottom"/></xf>
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyAlignment="1"><alignment vertical="center"/></xf>
-    <xf numFmtId="1" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
-    <xf numFmtId="1" fontId="0" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
-  </cellXfs>
-  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
-</styleSheet>`;
+    // Match the supplied model's Aptos Narrow font, grey fills, black monthly
+    // summary headers, numeric dates/times and annual summary bands.
+    const fonts = [[11,false,false,false],[14,true,false,false],[11,true,false,false],
+      [11,false,true,false],[11,false,false,true]].map(([size,bold,white,italic]) =>
+      '<font>' + (bold ? '<b/>' : '') + (italic ? '<i/>' : '') +
+      '<sz val="' + size + '"/><color rgb="' + (white ? 'FFFFFFFF' : 'FF000000') +
+      '"/><name val="Aptos Narrow"/><family val="2"/></font>');
+    const fills = ['<fill><patternFill patternType="none"/></fill>',
+      '<fill><patternFill patternType="gray125"/></fill>'].concat(
+      ['E8E8E8','F2F2F2','000000','D9D9D9'].map(color =>
+        '<fill><patternFill patternType="solid"><fgColor rgb="FF' + color +
+        '"/><bgColor indexed="64"/></patternFill></fill>'));
+    const borders = ['<border><left/><right/><top/><bottom/><diagonal/></border>']
+      .concat(['thin','medium'].map(weight => '<border>' +
+        ['left','right','top','bottom'].map(side => '<' + side + ' style="' + weight +
+          '"><color rgb="FF000000"/></' + side + '>').join('') + '<diagonal/></border>'));
+    const specs = [
+      [0,0,0,0,''],[0,1,2,1,''],[0,2,3,1,''],[0,3,4,0,''],[0,2,2,1,''],
+      [0,0,0,1,''],[0,0,0,1,''],[0,0,0,1,'center'],[0,0,0,1,'center'],
+      [0,0,0,1,''],[164,0,0,1,''],[165,0,0,1,''],[0,2,5,2,'center'],
+      [0,0,0,0,''],[0,0,3,0,''],[0,2,0,0,''],[0,2,0,2,'center'],[0,4,0,0,'center']
+    ];
+    const xfs = specs.map(([num,font,fill,border,align]) => '<xf numFmtId="' + num +
+      '" fontId="' + font + '" fillId="' + fill + '" borderId="' + border +
+      '" xfId="0" applyFont="1" applyFill="1" applyBorder="1"' +
+      (num ? ' applyNumberFormat="1"' : '') + (align ? ' applyAlignment="1"><alignment horizontal="' +
+        align + '"/></xf>' : '/>'));
+    const group = (name, values) => '<' + name + ' count="' + values.length + '">' + values.join('') + '</' + name + '>';
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<styleSheet xmlns="' + XML_NS + '">' +
+      '<numFmts count="2"><numFmt numFmtId="164" formatCode="dd-mm-yyyy"/><numFmt numFmtId="165" formatCode="hh:mm"/></numFmts>' +
+      group('fonts',fonts) + group('fills',fills) + group('borders',borders) +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      group('cellXfs',xfs) + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   }
 
   function workbookXml() {
-    const sheets = MONTHS.map(([, name], index) =>
+    const sheets = [...MONTHS, ['', 'Totaal']].map(([, name], index) =>
       `<sheet name="${name}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`
     ).join('');
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
       `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
       `<bookViews><workbookView xWindow="0" yWindow="0" windowWidth="24000" windowHeight="12000"/></bookViews>` +
-      `<sheets>${sheets}</sheets><calcPr calcId="191029"/></workbook>`;
+      `<sheets>${sheets}</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`;
   }
 
   function workbookRelsXml() {
-    const sheets = MONTHS.map(([,], index) =>
+    const sheets = [...MONTHS, ['', 'Totaal']].map(([,], index) =>
       `<Relationship Id="rId${index + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${index + 1}.xml"/>`
     ).join('');
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
       `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets}` +
-      `<Relationship Id="rId13" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
+      `<Relationship Id="rId14" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
       `</Relationships>`;
   }
 
   function contentTypesXml() {
-    const sheets = MONTHS.map(([,], index) =>
+    const sheets = [...MONTHS, ['', 'Totaal']].map(([,], index) =>
       `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
     ).join('');
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
@@ -363,9 +413,11 @@
       { name: 'xl/_rels/workbook.xml.rels', data: workbookRelsXml() },
       { name: 'xl/styles.xml', data: stylesXml() }
     ];
-    MONTHS.forEach(([month], index) => {
-      files.push({ name: `xl/worksheets/sheet${index + 1}.xml`, data: sheetXml(vehicle, rides, year, month) });
+    const monthly = MONTHS.map(([month]) => monthlyData(vehicle, rides, year, month));
+    monthly.forEach((stats, index) => {
+      files.push({ name: `xl/worksheets/sheet${index + 1}.xml`, data: sheetXml(vehicle, year, stats) });
     });
+    files.push({ name: 'xl/worksheets/sheet13.xml', data: totalsXml(monthly) });
     return createZip(files);
   }
 
