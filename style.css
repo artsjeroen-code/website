@@ -197,11 +197,6 @@
 /* Originele/herkenbare merklogo's, direct als afbeelding en in dezelfde
    oranje kleur als de rest van de rail. */
 .icon-chatgpt { background-image: url("https://cdn.simpleicons.org/openai/FF9A4D"); }
-.icon-mail { background-image: url("https://cdn.simpleicons.org/gmail/FF9A4D"); }
-.icon-calendar { background-image: url("https://cdn.simpleicons.org/googlecalendar/FF9A4D"); }
-.icon-drive { background-image: url("https://cdn.simpleicons.org/googledrive/FF9A4D"); }
-.icon-photos { background-image: url("https://cdn.simpleicons.org/googlephotos/FF9A4D"); }
-.icon-map { background-image: url("https://cdn.simpleicons.org/googlemaps/FF9A4D"); }
 
 /* Voor diensten zonder Simple Icons-merklogo gebruiken we het echte favicon
    van de site en kleuren we dat monochroom oranje. */

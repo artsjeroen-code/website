@@ -68,11 +68,11 @@
 }
 
 /* Herstelde eerdere zijbalkiconen. */
-.icon-mail { background-image: url("https://cdn.simpleicons.org/gmail/EA4335") !important; }
-.icon-calendar { background-image: url("https://cdn.simpleicons.org/googlecalendar/4285F4") !important; }
-.icon-drive { background-image: url("https://cdn.simpleicons.org/googledrive/34A853") !important; }
-.icon-photos { background-image: url("https://cdn.simpleicons.org/googlephotos/FBBC05") !important; }
-.icon-map { background-image: url("https://cdn.simpleicons.org/googlemaps/EA4335") !important; }
+.icon-mail { background-color: #EA4335 !important; }
+.icon-calendar { background-color: #4285F4 !important; }
+.icon-drive { background-color: #34A853 !important; }
+.icon-photos { background-color: #FBBC05 !important; }
+.icon-map { background-color: #EA4335 !important; }
 
 .icon-key,
 .icon-bank,

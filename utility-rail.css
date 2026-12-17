@@ -207,11 +207,41 @@
 }
 
 .icon-chatgpt { background-image: url("https://cdn.simpleicons.org/openai/4285F4"); }
-.icon-mail { background-image: url("https://cdn.simpleicons.org/gmail/4285F4"); }
-.icon-calendar { background-image: url("https://cdn.simpleicons.org/googlecalendar/4285F4"); }
-.icon-drive { background-image: url("https://cdn.simpleicons.org/googledrive/4285F4"); }
-.icon-photos { background-image: url("https://cdn.simpleicons.org/googlephotos/4285F4"); }
-.icon-map { background-image: url("https://cdn.simpleicons.org/googlemaps/4285F4"); }
+/* Lokaal opgeslagen Google-logo's; kleur blijft per stylesheet instelbaar. */
+.icon-mail,
+.icon-calendar,
+.icon-drive,
+.icon-photos,
+.icon-map {
+  background-color: #4285F4;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+}
+
+.icon-mail {
+  -webkit-mask-image: url("icons/gmail.svg");
+  mask-image: url("icons/gmail.svg");
+}
+.icon-calendar {
+  -webkit-mask-image: url("icons/googlecalendar.svg");
+  mask-image: url("icons/googlecalendar.svg");
+}
+.icon-drive {
+  -webkit-mask-image: url("icons/googledrive.svg");
+  mask-image: url("icons/googledrive.svg");
+}
+.icon-photos {
+  -webkit-mask-image: url("icons/googlephotos.svg");
+  mask-image: url("icons/googlephotos.svg");
+}
+.icon-map {
+  -webkit-mask-image: url("icons/googlemaps.svg");
+  mask-image: url("icons/googlemaps.svg");
+}
 .icon-whatsapp { background-image: url("https://cdn.simpleicons.org/whatsapp/34A853"); }
 
 .icon-key,
