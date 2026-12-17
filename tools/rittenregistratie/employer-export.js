@@ -185,19 +185,20 @@
 
   function sheetXml(vehicle, year, stats, employee) {
     const last = Math.max(LAST_TEMPLATE_ROW, 8 + stats.businessRides.length);
-    const startValues = stats.businessRides.map(ride => Number(ride.startOdometer));
+    // J3 must match the employer's fixed range, including on empty months.
+    const startValues = stats.businessRides.slice(0, 992).map(ride => ride.startOdometer)
+      .filter(value => value !== '' && value !== null && value !== undefined)
+      .map(Number).filter(Number.isFinite);
+    const startMinimum = startValues.length ? Math.min(...startValues) : 0;
     const endValues = stats.businessRides.map(ride => Number(ride.endOdometer));
-    // The visible rows contain business trips only. Use actual monthly
-    // odometers when the private rides or historical baseline are not visible.
-    const startCell = startValues.length && Math.min(...startValues) === stats.start
-      ? formulaCell(3, 9, 'MIN(C9:C' + last + ')', stats.start, 9)
-      : numberCell(3, 9, stats.start, 9);
+    const startCell = formulaCell(3, 9, 'MIN(C9:C1000)', startMinimum, 9);
+    // Keep the existing end-odometer policy for private rides.
     const endCell = endValues.length && Math.max(...endValues) === stats.end
       ? formulaCell(6, 9, 'MAX(D9:D' + last + ')', stats.end, 9)
       : numberCell(6, 9, stats.end, 9);
     const difference = stats.end - stats.start - stats.business;
     const privateCell = stats.monthStart < FULL_REGISTRATION_FROM
-      ? (difference >= 0 && difference === stats.privateKm
+      ? (startMinimum === stats.start && difference >= 0 && difference === stats.privateKm
         ? formulaCell(12, 9, 'MAX(0,J6-J3-J9)', stats.privateKm, 9)
         : numberCell(12, 9, stats.privateKm, 9))
       : numberCell(12, 9, stats.privateKm, 9);
