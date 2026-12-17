@@ -183,7 +183,7 @@
     return { ...stats, business, start, end: stats.endOdometer ?? 0, monthStart };
   }
 
-  function sheetXml(vehicle, year, stats) {
+  function sheetXml(vehicle, year, stats, employee) {
     const last = Math.max(LAST_TEMPLATE_ROW, 8 + stats.businessRides.length);
     const startValues = stats.businessRides.map(ride => Number(ride.startOdometer));
     const endValues = stats.businessRides.map(ride => Number(ride.endOdometer));
@@ -212,7 +212,11 @@
         textCell(5, 9, 'Eind kilometerstand ', 3)]),
       rowXml(6, [textCell(6, 0, 'Personeelsnummer', 2), blankCell(6, 1, 2), textCell(6, 2, 'Naam ', 2),
         blankCell(6, 3, 2), blankCell(6, 4, 2), textCell(6, 5, 'Team manager ', 2), blankCell(6, 6, 2), endCell]),
-      rowXml(7, [0, 1, 2, 3, 4, 5, 6].map(col => blankCell(7, col, 5))),
+      rowXml(7, [
+        filledText(7, 0, employee.number, 5), blankCell(7, 1, 5),
+        filledText(7, 2, employee.name, 5), blankCell(7, 3, 5), blankCell(7, 4, 5),
+        filledText(7, 5, employee.manager, 5), blankCell(7, 6, 5)
+      ]),
       rowXml(8, ['Datum', 'Tijd dienstrit ', 'Begin kilometerstand', 'Eind kilometerstand',
         'Gereden zakelijke kilometers', 'Adres van vertrek', 'Adres van aankomst', 'Opmerking']
         .map((label, col) => textCell(8, col, label, 4)).concat(textCell(8, 9, 'Totaal zakelijk gereden', 3)))
@@ -405,7 +409,7 @@
     return concat([...localParts, central, end]);
   }
 
-  function buildWorkbook(vehicle, rides, year) {
+  function buildWorkbook(vehicle, rides, year, employee) {
     const files = [
       { name: '[Content_Types].xml', data: contentTypesXml() },
       { name: '_rels/.rels', data: rootRelsXml() },
@@ -415,10 +419,35 @@
     ];
     const monthly = MONTHS.map(([month]) => monthlyData(vehicle, rides, year, month));
     monthly.forEach((stats, index) => {
-      files.push({ name: `xl/worksheets/sheet${index + 1}.xml`, data: sheetXml(vehicle, year, stats) });
+      files.push({ name: `xl/worksheets/sheet${index + 1}.xml`, data: sheetXml(vehicle, year, stats, employee) });
     });
     files.push({ name: 'xl/worksheets/sheet13.xml', data: totalsXml(monthly) });
     return createZip(files);
+  }
+
+  // Ask once per download; do not persist or send personnel details.
+  function askEmployee() {
+    const employee = {};
+    const fields = [
+      ['number', 'Personeelsnummer'],
+      ['name', 'Naam'],
+      ['manager', 'Naam team manager']
+    ];
+    for (const [key, label] of fields) {
+      let value;
+      do {
+        const answer = window.prompt(label + ':', '');
+        if (answer === null) return null;
+        value = answer.trim();
+        if (!value) window.alert('Vul ' + label.toLowerCase() + ' in of kies Annuleren.');
+        else if (/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/.test(value)) {
+          window.alert('Gebruik alleen geldige tekst voor ' + label.toLowerCase() + '.');
+          value = '';
+        }
+      } while (!value);
+      employee[key] = value;
+    }
+    return employee;
   }
 
   async function exportEmployerWorkbook() {
@@ -433,6 +462,9 @@
       return;
     }
 
+    const employee = askEmployee();
+    if (!employee) return;
+
     button.disabled = true;
     const oldText = button.textContent;
     button.textContent = 'Rittenregistratie maken…';
@@ -442,7 +474,7 @@
       const vehicle = vehicles.find((item) => Number(item.id) === selectedVehicleId);
       if (!vehicle) throw new Error('Het geselecteerde voertuig bestaat niet meer.');
       const vehicleRides = normalizeRides(ridesPayload).filter((ride) => Number(ride.vehicleId) === selectedVehicleId);
-      const workbook = buildWorkbook(vehicle, vehicleRides, year);
+      const workbook = buildWorkbook(vehicle, vehicleRides, year, employee);
       const blob = new Blob([workbook], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
