@@ -242,7 +242,7 @@
   -webkit-mask-image: url("icons/googlemaps.svg");
   mask-image: url("icons/googlemaps.svg");
 }
-.icon-whatsapp { background-image: url("https://cdn.simpleicons.org/whatsapp/34A853"); }
+.icon-whatsapp { background-image: url("icons/whatsapp.svg"); }
 
 .icon-key,
 .icon-bank,
